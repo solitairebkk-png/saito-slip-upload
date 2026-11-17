@@ -42,17 +42,11 @@
   .tab-bar { padding: 0 32px; display: flex; gap: 0; border-bottom: 2px solid var(--border); }
   .tab-btn { padding: 14px 28px; border: none; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; transition: all 0.15s; display: flex; align-items: center; gap: 8px; }
   .tab-btn.active { color: var(--teal); border-bottom-color: var(--teal); }
-  .tab-btn.mail-tab.active { color: var(--purple); border-bottom-color: var(--purple); }
   .tab-btn:hover:not(.active) { color: var(--text2); }
   .tab-badge { background: var(--red); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
   .tab-badge.orange { background: var(--orange); }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
-  #panel-mail.active { display: flex; flex-direction: column; }
-  .mail-iframe-wrap { flex: 1; position: relative; }
-  #mailIframe { width: 100%; height: calc(100vh - 180px); border: none; display: block; }
-  .iframe-loading { position: absolute; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; color: var(--muted); font-size: 14px; }
-  .iframe-loading.hidden { display: none; }
   .toolbar { padding: 16px 32px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .filter-group { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 4px; }
   .filter-btn { padding: 6px 16px; border: none; background: transparent; color: var(--text2); border-radius: 7px; font-size: 13px; cursor: pointer; transition: all 0.15s; font-weight: 500; }
@@ -169,7 +163,6 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; }
   .spinner-teal { border: 2px solid rgba(8,145,178,0.3); border-top-color: var(--teal); }
-  .spinner-purple { border: 2px solid rgba(124,58,237,0.2); border-top-color: var(--purple); width: 32px; height: 32px; border-width: 3px; }
   .toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--ok); color: #fff; padding: 12px 24px; border-radius: 10px; font-size: 14px; font-weight: 600; z-index: 400; transition: transform 0.3s; white-space: nowrap; }
   .toast.show { transform: translateX(-50%) translateY(0); }
   .toast.error { background: var(--red); }
@@ -225,9 +218,6 @@
   <button class="tab-btn" onclick="switchTab('sms',this)" id="tab-sms">
     📱 SCB SMS <span class="tab-badge orange" id="badge-sms" style="display:none"></span>
   </button>
-  <button class="tab-btn mail-tab" onclick="switchTab('mail',this)" id="tab-mail">
-    📬 メール管理
-  </button>
 </div>
 
 <div class="tab-panel active" id="panel-slips">
@@ -262,16 +252,6 @@
   </div>
   <div id="smsContent" class="sms-date-group">
     <div class="empty"><div class="empty-icon">📱</div><div>Loading...</div></div>
-  </div>
-</div>
-
-<div class="tab-panel" id="panel-mail">
-  <div class="mail-iframe-wrap">
-    <div class="iframe-loading" id="iframeLoading">
-      <span class="spinner spinner-purple"></span>
-      <span style="font-size:14px;color:var(--muted);">メール管理を読み込み中...</span>
-    </div>
-    <iframe id="mailIframe" src="about:blank" data-src="https://saito-foods-inquiry.onrender.com/" allow="clipboard-read; clipboard-write"></iframe>
   </div>
 </div>
 
@@ -449,7 +429,6 @@
   let currentSlip = null;
   let currentStatus = '';
   let activeTab = 'slips';
-  let mailIframeLoaded = false;
   let attachedFiles = []; // ★ 添付ファイル管理
   let isLoading = false;  // ★ 多重実行防止フラグ
   let lastLoadTime = 0;   // ★ 直近の更新完了時刻（スロットル用）
@@ -471,32 +450,7 @@
     btn.classList.add('active');
     document.getElementById('panel-' + tab).classList.add('active');
     if (tab === 'sms' && allSmsData.length === 0) loadSms();
-    if (tab === 'mail' && !mailIframeLoaded) {
-      const iframe = document.getElementById('mailIframe');
-      iframe.src = iframe.dataset.src;
-      mailIframeLoaded = true;
-    }
-    if (tab === 'mail') adjustIframeHeight();
   }
-
-  // iframeのonloadはHTML属性ではなくJS側でaddEventListenerする
-  // (about:blankの読み込み完了がスクリプト実行前に発火し、
-  //  onIframeLoad未定義エラーになるのを防ぐため)
-  function onIframeLoad() {
-    document.getElementById('iframeLoading').classList.add('hidden');
-    adjustIframeHeight();
-  }
-  document.getElementById('mailIframe').addEventListener('load', onIframeLoad);
-
-  function adjustIframeHeight() {
-    const iframe = document.getElementById('mailIframe');
-    const tabBar = document.querySelector('.tab-bar');
-    const statsBar = document.getElementById('statsBar');
-    const used = 64 + (statsBar ? statsBar.offsetHeight : 0) + (tabBar ? tabBar.offsetHeight : 50);
-    iframe.style.height = (window.innerHeight - used) + 'px';
-  }
-
-  window.addEventListener('resize', () => { if (activeTab === 'mail') adjustIframeHeight(); });
 
   // ===== データ読み込み =====
   // ★ 多重実行防止：前回の読み込みが終わっていない間は新規実行しない
