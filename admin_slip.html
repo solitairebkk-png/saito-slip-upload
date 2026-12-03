@@ -138,6 +138,10 @@
   .mail-preview-label span { font-size: 11px; color: var(--muted); }
   .mail-reset-btn { font-size: 11px; color: var(--teal); background: none; border: none; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
   .mail-reset-btn:hover { background: var(--teal-dim); }
+  .lang-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .lang-toggle button { background: var(--surface); color: var(--muted); border: none; padding: 5px 14px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .lang-toggle button + button { border-left: 1px solid var(--border); }
+  .lang-toggle button.active { background: var(--yellow); color: #1a1a1a; }
   .mail-amount-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
   .mail-amount-row label { color: var(--muted); font-size: 11px; white-space: nowrap; }
   .amount-input { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 14px; font-weight: 700; outline: none; width: 120px; font-family: 'DM Mono', monospace; text-align: right; }
@@ -301,7 +305,13 @@
         </div>
 
         <div>
-          <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:6px;">定型文を選択</label>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label style="font-size:11px;color:var(--muted);">定型文を選択</label>
+            <div class="lang-toggle">
+              <button type="button" id="langBtnJa" class="active" onclick="setMailLang('ja')">日本語</button>
+              <button type="button" id="langBtnEn" onclick="setMailLang('en')">English</button>
+            </div>
+          </div>
           <select class="template-select" id="templateSelect" onchange="applyTemplate()">
             <option value="0">✅ お振込みありがとうございました。配送させていただきます。（デフォルト）</option>
             <option value="1">🙏 お振込みありがとうございました。今後とも宜しくお願いします。</option>
@@ -435,12 +445,31 @@
 
   function sleep(ms) { return new Promise(r => setTimeout(r, ms)); } // ★ リトライ待機用
 
+  // 各定型文は日本語(ja)・英語(en)の両方を持つ
   const TEMPLATES = [
-    { needsAmount: false, body: `お振込みありがとうございました。\n配送させていただきます。` },
-    { needsAmount: false, body: `お振込みありがとうございました。\n今後とも宜しくお願いします。` },
-    { needsAmount: true, body: (amt) => `量り売りの商品がございまして最終的な合計金額が変更になりお代金が${amt}baht不足していました。お手数ですが、追加でお振込み頂くか商品お受け取り時に現金でお渡し頂けますでしょうか？よろしくお願いします。` },
-    { needsAmount: true, body: (amt) => `量り売りの商品がございまして最終的な合計金額が変更になりお代金が${amt}baht超過していました。お手数ですが、ご返金先の銀行口座をご指示頂けますでしょうか？ポイントとしてご返金も可能です。ご指示をお待ちしております。` },
+    { needsAmount: false,
+      ja: `お振込みありがとうございました。\n配送させていただきます。`,
+      en: `Thank you for your payment.\nWe will proceed with your delivery.` },
+    { needsAmount: false,
+      ja: `お振込みありがとうございました。\n今後とも宜しくお願いします。`,
+      en: `Thank you for your payment.\nWe appreciate your continued support.` },
+    { needsAmount: true,
+      ja: (amt) => `量り売りの商品がございまして最終的な合計金額が変更になりお代金が${amt}baht不足していました。お手数ですが、追加でお振込み頂くか商品お受け取り時に現金でお渡し頂けますでしょうか？よろしくお願いします。`,
+      en: (amt) => `Some of your items are sold by weight, so the final total has changed and your payment was short by ${amt} baht. Could you please either transfer the additional amount or pay it in cash when you receive your order? Thank you for your understanding.` },
+    { needsAmount: true,
+      ja: (amt) => `量り売りの商品がございまして最終的な合計金額が変更になりお代金が${amt}baht超過していました。お手数ですが、ご返金先の銀行口座をご指示頂けますでしょうか？ポイントとしてご返金も可能です。ご指示をお待ちしております。`,
+      en: (amt) => `Some of your items are sold by weight, so the final total has changed and your payment exceeded the amount due by ${amt} baht. Could you please let us know the bank account you would like the refund sent to? We can also refund the amount as points. We look forward to hearing from you.` },
   ];
+
+  // ===== メール言語（ja / en） =====
+  let mailLang = 'ja';
+
+  function setMailLang(lang) {
+    mailLang = (lang === 'en') ? 'en' : 'ja';
+    document.getElementById('langBtnJa').classList.toggle('active', mailLang === 'ja');
+    document.getElementById('langBtnEn').classList.toggle('active', mailLang === 'en');
+    applyTemplate();
+  }
 
   // ===== タブ =====
   function switchTab(tab, btn) {
@@ -655,12 +684,18 @@
       const slip = parseFloat(document.getElementById('slipAmountInput').value) || 0;
       const charge = parseFloat(document.getElementById('chargeAmountInput').value) || 0;
       const diff = (slip > 0 && charge > 0) ? Math.abs(charge - slip) : 0;
-      const amt = diff > 0 ? diff : '〇〇';
-      preview.value = `${name} 様\n\n${tmpl.body(amt)}\n\nサイトウフーズ`;
+      const amt = diff > 0 ? diff : (mailLang === 'en' ? 'XX' : '〇〇');
+      preview.value = buildMailText(name, tmpl[mailLang](amt));
     } else {
       amountRow.style.display = 'none';
-      preview.value = `${name} 様\n\n${tmpl.body}\n\nサイトウフーズ`;
+      preview.value = buildMailText(name, tmpl[mailLang]);
     }
+  }
+
+  // 宛名と署名を言語に合わせて付ける
+  function buildMailText(name, bodyText) {
+    if (mailLang === 'en') return `Dear ${name},\n\n${bodyText}\n\nBest regards,\nSaito Foods`;
+    return `${name} 様\n\n${bodyText}\n\nサイトウフーズ`;
   }
 
   // ===== ★ 添付ファイル管理 =====
@@ -794,7 +829,8 @@
     // 添付ファイルリセット
     attachedFiles = [];
     renderAttachList();
-    applyTemplate();
+    // お客様の言語(en)なら英語、それ以外は日本語を初期値にする（切り替えボタンで変更可）
+    setMailLang(/^en/i.test(String(d.lang || '').trim()) ? 'en' : 'ja');
     updateModalStatusButtons(d.status);
     document.getElementById('modalOverlay').classList.add('show');
     const modalEl = document.querySelector('.modal');
